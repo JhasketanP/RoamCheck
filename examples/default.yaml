@@ -1,0 +1,60 @@
+# Healthy network: every scenario should PASS. Use as a regression gate.
+network:
+  interface: wlan0          # linux backend
+  target: 192.168.1.1       # linux backend: ping target (gateway)
+  aps:                      # rssi / roam_ms are used by the simulator only
+    - {bssid: "02:00:00:aa:00:01", ssid: LabNet, channel: 36,  rssi: -52, roam_ms: 45}
+    - {bssid: "02:00:00:aa:00:02", ssid: LabNet, channel: 149, rssi: -55, roam_ms: 60}
+    - {bssid: "02:00:00:aa:00:03", ssid: LabNet, channel: 6,   rssi: -58, roam_ms: 70}
+
+simulation:
+  seed: 42
+  base_rtt_ms: 5
+  jitter_ms: 1
+  reassoc_ms: 600
+  roam_fail_pct: 0
+
+scenarios:
+  - name: roaming_latency
+    type: roaming
+    description: Cycle across all APs and measure handoff time and success rate
+    params: {roams: 12, dwell_s: 3, probe_interval_ms: 20}
+    thresholds:
+      roam_success_pct:     {min: 100}
+      roam_latency_max_ms:  {max: 200}
+      roam_latency_p95_ms:  {max: 150}
+      packet_loss_pct:      {max: 5}
+
+  - name: baseline_packet_loss
+    type: packet_loss
+    description: Steady-state loss and latency with no impairment
+    params: {duration_s: 30, probe_interval_ms: 50}
+    thresholds:
+      packet_loss_pct: {max: 1}
+      rtt_p95_ms:      {max: 20}
+      jitter_ms:       {max: 3}
+
+  - name: lossy_link_tolerance
+    type: packet_loss
+    description: Inject 2% loss + 20 ms delay (tc netem) and confirm the link stays within limits
+    params: {duration_s: 30, probe_interval_ms: 50, loss_pct: 2, delay_ms: 20, jitter_ms: 5}
+    thresholds:
+      packet_loss_pct: {max: 5}
+      rtt_p95_ms:      {max: 60}
+
+  - name: reconnect_after_deauth
+    type: reconnection
+    description: Drop the association and time the recovery
+    params: {cycles: 6, down_s: 1, settle_s: 3, probe_interval_ms: 50}
+    thresholds:
+      reconnect_success_pct:   {min: 100}
+      reconnect_time_max_ms:   {max: 1500}
+      reconnect_time_p95_ms:   {max: 1200}
+
+  - name: availability_with_roaming
+    type: availability
+    description: Two minutes of traffic with a roam every 20 s
+    params: {duration_s: 120, roam_every_s: 20, probe_interval_ms: 100}
+    thresholds:
+      availability_pct:  {min: 99.5}
+      longest_outage_ms: {max: 400}

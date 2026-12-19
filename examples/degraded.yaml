@@ -1,0 +1,37 @@
+# Deliberately degraded network: demonstrates that RoamCheck catches regressions (expect FAIL).
+network:
+  interface: wlan0
+  target: 192.168.1.1
+  aps:
+    - {bssid: "02:00:00:aa:00:01", ssid: LabNet, channel: 36, rssi: -52, roam_ms: 45}
+    - {bssid: "02:00:00:aa:00:02", ssid: LabNet, channel: 149, rssi: -80, roam_ms: 420}   # weak, slow AP
+    - {bssid: "02:00:00:aa:00:03", ssid: LabNet, channel: 6,  rssi: -58, roam_ms: 70}
+
+simulation:
+  seed: 42
+  base_rtt_ms: 5
+  jitter_ms: 1
+  reassoc_ms: 2500        # slow re-authentication
+  roam_fail_pct: 20       # 1 in 5 roams fails and falls back to the old AP
+
+scenarios:
+  - name: roaming_latency
+    type: roaming
+    params: {roams: 12, dwell_s: 3, probe_interval_ms: 20}
+    thresholds:
+      roam_success_pct:    {min: 100}
+      roam_latency_max_ms: {max: 200}
+      packet_loss_pct:     {max: 5}
+
+  - name: reconnect_after_deauth
+    type: reconnection
+    params: {cycles: 6, down_s: 1, settle_s: 3, probe_interval_ms: 50}
+    thresholds:
+      reconnect_time_max_ms: {max: 1500}
+
+  - name: availability_with_roaming
+    type: availability
+    params: {duration_s: 120, roam_every_s: 20, probe_interval_ms: 100}
+    thresholds:
+      availability_pct:  {min: 99.5}
+      longest_outage_ms: {max: 400}
